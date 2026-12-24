@@ -24,15 +24,15 @@ from typing import Any, Callable, Iterator
 from urllib.parse import parse_qs, unquote, urlparse
 
 try:
-    import MySQLdb
-    import MySQLdb.cursors
-    _USING_PYMYSQL = False
-except ImportError:
     import pymysql
     pymysql.install_as_MySQLdb()
     import MySQLdb
     import MySQLdb.cursors
     _USING_PYMYSQL = True
+except ImportError:
+    import MySQLdb
+    import MySQLdb.cursors
+    _USING_PYMYSQL = False
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -302,6 +302,7 @@ def get_db_settings() -> dict[str, Any]:
             ssl_mode in ("required", "verify_ca", "verify_identity")
             or os.getenv("MYSQL_SSL_REQUIRED", "").lower() == "true"
             or "aivencloud.com" in host
+            or "tidbcloud.com" in host
         )
         url_db = (parsed.path or "/aim_computers_db").lstrip("/") or "aim_computers_db"
         database = (
@@ -323,6 +324,7 @@ def get_db_settings() -> dict[str, Any]:
     ssl_required = (
         os.getenv("MYSQL_SSL_REQUIRED", "").lower() == "true"
         or "aivencloud.com" in host
+        or "tidbcloud.com" in host
     )
     return {
         "host": host,
@@ -360,7 +362,7 @@ def _connect(include_database: bool = True) -> Any:
             ctx.verify_mode = ssl.CERT_NONE
             params["ssl"] = ctx
         else:
-            params["ssl"] = {"ssl_mode": "REQUIRED"}
+            params["ssl_mode"] = "REQUIRED"
     return MySQLdb.connect(**params)
 
 
