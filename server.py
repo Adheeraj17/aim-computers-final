@@ -784,6 +784,16 @@ def serve_service_worker():
     return response
 
 
+@app.route("/download/apk")
+def download_apk():
+    """Direct Android APK download link backed by GitHub Releases."""
+    apk_url = (
+        os.getenv("APK_DOWNLOAD_URL")
+        or "https://github.com/Adheeraj17/aim-computers-final/releases/latest/download/AIM-Computers.apk"
+    ).strip()
+    return redirect(apk_url, code=302)
+
+
 # --- Public Website & Protected Portal Page Routes ---
 
 

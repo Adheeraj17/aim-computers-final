@@ -1,0 +1,80 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build unsigned release APK
+        working-directory: android-app
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Align and sign APK
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+
+          keytool -genkeypair -v \
+            -keystore release.keystore \
+            -alias aimcomputers \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass aimcomputers123 \
+            -keypass aimcomputers123 \
+            -dname "CN=AIM COMPUTERS, OU=IT, O=AIM COMPUTERS, L=Tanuku, ST=AP, C=IN"
+
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 \
+            android-app/app/build/outputs/apk/release/app-release-unsigned.apk \
+            AIM-Computers-aligned.apk
+
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.keystore \
+            --ks-key-alias aimcomputers \
+            --ks-pass pass:aimcomputers123 \
+            --key-pass pass:aimcomputers123 \
+            --out AIM-Computers.apk \
+            AIM-Computers-aligned.apk
+
+          "$BUILD_TOOLS_DIR/apksigner" verify AIM-Computers.apk
+          ls -lh AIM-Computers.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIM-Computers-APK
+          path: AIM-Computers.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: AIM COMPUTERS Android App (v1.0.0)
+          body: "Official Android APK for AIM COMPUTERS (https://aim-computers-portal.onrender.com/). Tap AIM-Computers.apk below to download and install."
+          files: AIM-Computers.apk
+          make_latest: true
