@@ -550,7 +550,52 @@
               </div>
             </div>
 
+            <div class="forward-channel-bar" role="group" aria-label="Send faculty details after save">
+              <span class="forward-label">After Save, Open Message via:</span>
+              <div class="forward-options">
+                <label class="forward-option">
+                  <input type="radio" name="facultyForwardMethod" value="none" checked />
+                  <span>Save Only</span>
+                </label>
+                <label class="forward-option">
+                  <input type="radio" name="facultyForwardMethod" value="whatsapp" />
+                  <span>WhatsApp</span>
+                </label>
+                <label class="forward-option">
+                  <input type="radio" name="facultyForwardMethod" value="sms" />
+                  <span>SMS</span>
+                </label>
+                <label class="forward-option">
+                  <input type="radio" name="facultyForwardMethod" value="gmail" />
+                  <span>Gmail</span>
+                </label>
+              </div>
+            </div>
+
             <div id="facultyFormError" class="form-alert form-alert-error hidden" role="alert"></div>
+
+            <div id="facultyFormReceipt" class="form-receipt hidden" role="status" aria-live="polite">
+              <div class="receipt-top">
+                <div>
+                  <strong id="facultyReceiptHeadline">Faculty Record Saved</strong>
+                  <span id="facultyReceiptIdBadge" class="receipt-id-badge"></span>
+                </div>
+                <div class="receipt-actions">
+                  <a id="facultyReceiptWhatsappBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Send WhatsApp</a>
+                  <a id="facultyReceiptSmsBtn" href="#" class="btn btn-sms btn-sm">Send SMS</a>
+                  <a id="facultyReceiptGmailBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gmail btn-sm">Send Email (Gmail)</a>
+                  <button type="button" id="facultyReceiptCopyMsgBtn" class="btn btn-outline btn-sm">Copy Message</button>
+                </div>
+              </div>
+              <div id="facultyReceiptSummary" class="receipt-summary"></div>
+              <div class="receipt-msg-box">
+                <div class="receipt-msg-head">
+                  <span>Faculty Data Message Preview</span>
+                  <small>Auto-copied when using SMS (paste with Ctrl+V if SMS box opens blank)</small>
+                </div>
+                <pre id="facultyReceiptMsgPreview" class="receipt-msg-preview"></pre>
+              </div>
+            </div>
 
             <div class="app-form-actions">
               <button type="submit" id="facultySubmitBtn" class="btn btn-primary btn-lg">Save Faculty Record</button>
@@ -567,6 +612,9 @@
               <p>Saved in MySQL (<code>faculty_crud_records</code>).</p>
             </div>
             <div class="records-controls">
+              <select id="facultySubjectFilter" class="records-filter" aria-label="Filter faculty by subject">
+                <option value="all">All Subjects</option>
+              </select>
               <input
                 type="search"
                 id="facultySearch"
@@ -593,12 +641,13 @@
                   <th>Address</th>
                   <th>Salary</th>
                   <th>Date of Joining</th>
-                  <th>Actions</th>
+                  <th>Send Message</th>
+                  <th>CRUD Actions</th>
                 </tr>
               </thead>
               <tbody id="facultyTableBody">
                 <tr>
-                  <td colspan="9" class="empty-row">No faculty records yet. Add your first faculty member above.</td>
+                  <td colspan="10" class="empty-row">No faculty records yet. Add your first faculty member above.</td>
                 </tr>
               </tbody>
             </table>
@@ -791,6 +840,6 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/static/portal/app.js?v=5"></script>
+  <script src="/static/portal/app.js?v=6"></script>
 </body>
 </html>

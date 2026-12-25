@@ -879,6 +879,7 @@ if (facultyForm) {
   const kpiTotalFaculty = document.getElementById("kpiTotalFaculty");
   const kpiTotalSalary = document.getElementById("kpiTotalSalary");
   const facultyCount = document.getElementById("facultyCount");
+  const facultySubjectFilter = document.getElementById("facultySubjectFilter");
   const facultySearch = document.getElementById("facultySearch");
   const facultyTableBody = document.getElementById("facultyTableBody");
   const exportFacultyCsvBtn = document.getElementById("exportFacultyCsvBtn");
@@ -886,8 +887,115 @@ if (facultyForm) {
   const importFacultyBtn = document.getElementById("importFacultyBtn");
   const importFacultyInput = document.getElementById("importFacultyInput");
 
+  const facultyFormReceipt = document.getElementById("facultyFormReceipt");
+  const facultyReceiptHeadline = document.getElementById("facultyReceiptHeadline");
+  const facultyReceiptIdBadge = document.getElementById("facultyReceiptIdBadge");
+  const facultyReceiptSummary = document.getElementById("facultyReceiptSummary");
+  const facultyReceiptMsgPreview = document.getElementById("facultyReceiptMsgPreview");
+  const facultyReceiptWhatsappBtn = document.getElementById("facultyReceiptWhatsappBtn");
+  const facultyReceiptSmsBtn = document.getElementById("facultyReceiptSmsBtn");
+  const facultyReceiptGmailBtn = document.getElementById("facultyReceiptGmailBtn");
+  const facultyReceiptCopyMsgBtn = document.getElementById("facultyReceiptCopyMsgBtn");
+
   let facultyCache = [];
   let editingFacultyId = null;
+  let latestFacultyReceiptMessage = "";
+
+  function buildFacultyMessage(entry) {
+    return [
+      "*AIM COMPUTERS - FACULTY*",
+      `ID: ${entry.id}`,
+      `Name: ${entry.name}`,
+      `Qualification: ${entry.qualification}`,
+      `Subject: ${entry.subject}`,
+      `Salary: ${formatMoney(entry.salary)}`,
+      `Date of Joining: ${entry.doj}`
+    ].join("\n");
+  }
+
+  function buildFacultyWhatsappUrl(entry) {
+    const { whatsappDigits } = normalizePhones(entry.phone);
+    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(buildFacultyMessage(entry))}`;
+  }
+
+  function buildFacultySmsUrl(entry) {
+    const { smsNumber } = normalizePhones(entry.phone);
+    const separator = isAppleDevice() ? ";?&" : "?";
+    return `sms:${smsNumber}${separator}body=${encodeURIComponent(buildFacultyMessage(entry))}`;
+  }
+
+  function buildFacultyGmailUrl(entry) {
+    const subject = encodeURIComponent(`AIM COMPUTERS Faculty Details - ${entry.name} (${entry.id})`);
+    const body = encodeURIComponent(buildFacultyMessage(entry));
+    return `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${body}`;
+  }
+
+  function getSelectedFacultyForwardMethod() {
+    const checked = document.querySelector('input[name="facultyForwardMethod"]:checked');
+    return checked ? checked.value : "none";
+  }
+
+  function showFacultyReceipt(entry, mode) {
+    if (!facultyFormReceipt) return;
+    const messageText = buildFacultyMessage(entry);
+    latestFacultyReceiptMessage = messageText;
+    facultyReceiptMsgPreview.textContent = messageText;
+
+    if (mode === "retrieved") {
+      facultyReceiptHeadline.textContent = "Retrieved Faculty Data — Ready to Send via WhatsApp, SMS, or Email";
+    } else if (mode === true || mode === "updated") {
+      facultyReceiptHeadline.textContent = "Faculty Record Updated in MySQL";
+    } else {
+      facultyReceiptHeadline.textContent = "Faculty Record Saved to MySQL";
+    }
+    facultyReceiptIdBadge.textContent = entry.id;
+    facultyReceiptWhatsappBtn.href = buildFacultyWhatsappUrl(entry);
+    facultyReceiptSmsBtn.href = buildFacultySmsUrl(entry);
+    facultyReceiptGmailBtn.href = buildFacultyGmailUrl(entry);
+
+    facultyReceiptSummary.innerHTML = `
+      <div><strong>ID:</strong> ${escapeHtml(entry.id)}</div>
+      <div><strong>Name:</strong> ${escapeHtml(entry.name)}</div>
+      <div><strong>Phone:</strong> ${escapeHtml(entry.phone)}</div>
+      <div><strong>Qualification:</strong> ${escapeHtml(entry.qualification)}</div>
+      <div><strong>Subject:</strong> ${escapeHtml(entry.subject)}</div>
+      <div><strong>Address:</strong> ${escapeHtml(entry.address)}</div>
+      <div><strong>Salary:</strong> ${escapeHtml(formatMoney(entry.salary))}</div>
+      <div><strong>Date of Joining:</strong> ${escapeHtml(entry.doj)}</div>
+    `;
+    facultyFormReceipt.classList.remove("hidden");
+  }
+
+  function triggerFacultyForward(entry, method, isUpdate) {
+    if (method === "whatsapp") {
+      showToast(`Opening WhatsApp for ${entry.name} (${entry.phone})...`);
+      window.open(buildFacultyWhatsappUrl(entry), "_blank", "noopener,noreferrer");
+    } else if (method === "sms") {
+      copyTextQuietly(buildFacultyMessage(entry)).then((copied) => {
+        showToast(
+          copied
+            ? `Opening SMS to ${entry.phone} (message copied — paste if box is blank)`
+            : `Opening SMS to ${entry.phone}...`
+        );
+      });
+      window.location.href = buildFacultySmsUrl(entry);
+    } else if (method === "gmail") {
+      showToast(`Opening Gmail for ${entry.name}...`);
+      window.open(buildFacultyGmailUrl(entry), "_blank", "noopener,noreferrer");
+    } else {
+      showToast(isUpdate ? `Updated faculty ${entry.name} (${entry.id}) in MySQL` : `Saved faculty ${entry.name} (${entry.id}) to MySQL`);
+    }
+  }
+
+  function refreshFacultySubjectFilter() {
+    if (!facultySubjectFilter) return;
+    const prev = facultySubjectFilter.value || "all";
+    const subjects = Array.from(new Set(facultyCache.map((f) => f.subject).filter(Boolean))).sort();
+    facultySubjectFilter.innerHTML =
+      `<option value="all">All Subjects</option>` +
+      subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    facultySubjectFilter.value = subjects.includes(prev) ? prev : "all";
+  }
 
   function generateNextFacultyId() {
     let maxNum = 100;
@@ -911,7 +1019,9 @@ if (facultyForm) {
     facultyCount.textContent = String(facultyCache.length);
 
     const q = facultySearch.value.trim().toLowerCase();
+    const subjectVal = facultySubjectFilter ? facultySubjectFilter.value : "all";
     const filtered = facultyCache.filter((item) => {
+      if (subjectVal !== "all" && item.subject !== subjectVal) return false;
       if (!q) return true;
       return [item.id, item.name, item.phone, item.qualification, item.subject, item.address, item.doj]
         .join(" ")
@@ -922,7 +1032,7 @@ if (facultyForm) {
     if (filtered.length === 0) {
       facultyTableBody.innerHTML = `
         <tr>
-          <td colspan="9" class="empty-row">
+          <td colspan="10" class="empty-row">
             ${facultyCache.length === 0 ? "No faculty records yet. Add your first faculty member above." : "No matching faculty records found."}
           </td>
         </tr>
@@ -931,8 +1041,11 @@ if (facultyForm) {
     }
 
     facultyTableBody.innerHTML = filtered
-      .map(
-        (item) => `
+      .map((item) => {
+        const waUrl = buildFacultyWhatsappUrl(item);
+        const smsUrl = buildFacultySmsUrl(item);
+        const gmailUrl = buildFacultyGmailUrl(item);
+        return `
         <tr>
           <td><strong>${escapeHtml(item.id)}</strong></td>
           <td>${escapeHtml(item.name)}</td>
@@ -944,13 +1057,20 @@ if (facultyForm) {
           <td>${escapeHtml(item.doj)}</td>
           <td>
             <div class="row-actions">
+              <a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="row-action-link row-wa-link">WhatsApp</a>
+              <a href="${escapeHtml(smsUrl)}" class="row-action-link row-sms-link fac-row-sms-link" data-id="${escapeHtml(item.id)}">SMS</a>
+              <a href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer" class="row-action-link row-gmail-link">Gmail</a>
+            </div>
+          </td>
+          <td>
+            <div class="row-actions">
               <button type="button" class="row-edit-btn fac-edit-btn" data-id="${escapeHtml(item.id)}">Edit</button>
               <button type="button" class="row-delete-btn fac-delete-btn" data-id="${escapeHtml(item.id)}">Delete</button>
             </div>
           </td>
         </tr>
-      `
-      )
+      `;
+      })
       .join("");
   }
 
@@ -1011,12 +1131,13 @@ if (facultyForm) {
       const data = await apiRequest("/api/faculty");
       facultyCache = Array.isArray(data.faculty) ? data.faculty : [];
       refreshFacultyLookupSuggestions();
+      refreshFacultySubjectFilter();
       renderFaculty();
       if (!editingFacultyId) {
         facId.value = generateNextFacultyId();
       }
     } catch (err) {
-      facultyTableBody.innerHTML = `<tr><td colspan="9" class="empty-row">${escapeHtml(err.message)}</td></tr>`;
+      facultyTableBody.innerHTML = `<tr><td colspan="10" class="empty-row">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
@@ -1039,22 +1160,21 @@ if (facultyForm) {
     facSalary.value = rec.salary;
     facDoj.value = rec.doj;
 
-    facultyFormHeading.textContent = `Update Faculty (${rec.id})`;
+    facultyFormHeading.textContent = `Update or Message Faculty (${rec.id})`;
     facultySubmitBtn.textContent = "Update Faculty";
     facultyEditIdLabel.textContent = rec.id;
     facultyEditBanner.classList.remove("hidden");
     facultyFormError.classList.add("hidden");
-    facultyForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showFacultyReceipt(rec, "retrieved");
+    facultyFormReceipt.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
-
-  facGenerateIdBtn.addEventListener("click", () => {
-    facId.value = generateNextFacultyId();
-  });
 
   facultyCancelEditBtn.addEventListener("click", () => {
     facultyForm.reset();
     exitFacultyEdit();
+    if (facultyFormReceipt) facultyFormReceipt.classList.add("hidden");
     facId.value = generateNextFacultyId();
+    showToast("Faculty edit cancelled.");
   });
 
   facultyResetBtn.addEventListener("click", () => {
@@ -1147,20 +1267,28 @@ if (facultyForm) {
       return;
     }
 
+    const forwardMethod = getSelectedFacultyForwardMethod();
     const isUpdate = Boolean(editingFacultyId);
     const prev = facultySubmitBtn.textContent;
     facultySubmitBtn.disabled = true;
     facultySubmitBtn.textContent = isUpdate ? "Updating..." : "Saving...";
 
     try {
-      const saved = isUpdate
+      const res = isUpdate
         ? await apiRequest(`/api/faculty/${encodeURIComponent(editingFacultyId)}`, { method: "PUT", body: JSON.stringify(payload) })
         : await apiRequest("/api/faculty", { method: "POST", body: JSON.stringify(payload) });
+      const saved = res.faculty;
       await fetchFaculty();
+      showFacultyReceipt(saved, isUpdate);
+
       facultyForm.reset();
       exitFacultyEdit();
       facId.value = generateNextFacultyId();
-      showToast(isUpdate ? `Updated faculty ${saved.faculty.name} (${saved.faculty.id})` : `Saved faculty ${saved.faculty.name} (${saved.faculty.id})`);
+
+      const radioToRestore = document.querySelector(`input[name="facultyForwardMethod"][value="${forwardMethod}"]`);
+      if (radioToRestore) radioToRestore.checked = true;
+
+      triggerFacultyForward(saved, forwardMethod, isUpdate);
     } catch (err) {
       facultyFormError.textContent = err.message;
       facultyFormError.classList.remove("hidden");
@@ -1170,9 +1298,42 @@ if (facultyForm) {
     }
   });
 
+  facGenerateIdBtn.addEventListener("click", () => {
+    facId.value = generateNextFacultyId();
+  });
+
+  if (facultyReceiptCopyMsgBtn) {
+    facultyReceiptCopyMsgBtn.addEventListener("click", async () => {
+      if (!latestFacultyReceiptMessage) return;
+      const copied = await copyTextQuietly(latestFacultyReceiptMessage);
+      showToast(copied ? "Faculty message copied!" : "Select and copy the message preview below.");
+    });
+  }
+  if (facultyReceiptSmsBtn) {
+    facultyReceiptSmsBtn.addEventListener("click", () => {
+      if (!latestFacultyReceiptMessage) return;
+      copyTextQuietly(latestFacultyReceiptMessage).then((copied) => {
+        if (copied) showToast("Opening SMS (message copied — paste if box is blank)");
+      });
+    });
+  }
+
   facultySearch.addEventListener("input", renderFaculty);
+  if (facultySubjectFilter) {
+    facultySubjectFilter.addEventListener("change", renderFaculty);
+  }
 
   facultyTableBody.addEventListener("click", async (event) => {
+    const smsLink = event.target.closest(".fac-row-sms-link");
+    if (smsLink) {
+      const rec = facultyCache.find((i) => i.id === smsLink.dataset.id);
+      if (rec) {
+        copyTextQuietly(buildFacultyMessage(rec)).then((copied) => {
+          if (copied) showToast("Opening SMS (message copied — paste if box is blank)");
+        });
+      }
+      return;
+    }
     const editBtn = event.target.closest(".fac-edit-btn");
     if (editBtn) {
       const rec = facultyCache.find((i) => i.id === editBtn.dataset.id);
