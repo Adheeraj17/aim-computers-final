@@ -846,3 +846,316 @@ window.addEventListener("pageshow", async (event) => {
 
 document.getElementById("currentYear").textContent = new Date().getFullYear();
 fetchHealthAndStudents();
+
+
+// --- Faculty Management CRUD & CSV/Excel Import/Export ---
+const facultyForm = document.getElementById("facultyCrudForm");
+if (facultyForm) {
+  const facultyFormHeading = document.getElementById("facultyFormHeading");
+  const facultySubmitBtn = document.getElementById("facultySubmitBtn");
+  const facultyResetBtn = document.getElementById("facultyResetBtn");
+  const facultyDeleteByIdBtn = document.getElementById("facultyDeleteByIdBtn");
+  const facultyEditBanner = document.getElementById("facultyEditBanner");
+  const facultyEditIdLabel = document.getElementById("facultyEditIdLabel");
+  const facultyCancelEditBtn = document.getElementById("facultyCancelEditBtn");
+  const facGenerateIdBtn = document.getElementById("facGenerateIdBtn");
+  const facultyFormError = document.getElementById("facultyFormError");
+
+  const facId = document.getElementById("facId");
+  const facName = document.getElementById("facName");
+  const facPhone = document.getElementById("facPhone");
+  const facQualification = document.getElementById("facQualification");
+  const facSubject = document.getElementById("facSubject");
+  const facAddress = document.getElementById("facAddress");
+  const facSalary = document.getElementById("facSalary");
+  const facDoj = document.getElementById("facDoj");
+
+  const kpiTotalFaculty = document.getElementById("kpiTotalFaculty");
+  const kpiTotalSalary = document.getElementById("kpiTotalSalary");
+  const facultyCount = document.getElementById("facultyCount");
+  const facultySearch = document.getElementById("facultySearch");
+  const facultyTableBody = document.getElementById("facultyTableBody");
+  const exportFacultyCsvBtn = document.getElementById("exportFacultyCsvBtn");
+  const exportFacultyExcelBtn = document.getElementById("exportFacultyExcelBtn");
+  const importFacultyBtn = document.getElementById("importFacultyBtn");
+  const importFacultyInput = document.getElementById("importFacultyInput");
+
+  let facultyCache = [];
+  let editingFacultyId = null;
+
+  function generateNextFacultyId() {
+    let maxNum = 100;
+    for (const rec of facultyCache) {
+      const m = String(rec.id).match(/(\d+)$/);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return `FAC-${maxNum + 1}`;
+  }
+
+  function renderFaculty() {
+    let totalSalary = 0;
+    for (const item of facultyCache) {
+      totalSalary += Number(item.salary) || 0;
+    }
+    kpiTotalFaculty.textContent = String(facultyCache.length);
+    kpiTotalSalary.textContent = formatMoney(totalSalary);
+    facultyCount.textContent = String(facultyCache.length);
+
+    const q = facultySearch.value.trim().toLowerCase();
+    const filtered = facultyCache.filter((item) => {
+      if (!q) return true;
+      return [item.id, item.name, item.phone, item.qualification, item.subject, item.address, item.doj]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    if (filtered.length === 0) {
+      facultyTableBody.innerHTML = `
+        <tr>
+          <td colspan="9" class="empty-row">
+            ${facultyCache.length === 0 ? "No faculty records yet. Add your first faculty member above." : "No matching faculty records found."}
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    facultyTableBody.innerHTML = filtered
+      .map(
+        (item) => `
+        <tr>
+          <td><strong>${escapeHtml(item.id)}</strong></td>
+          <td>${escapeHtml(item.name)}</td>
+          <td>${escapeHtml(item.phone)}</td>
+          <td>${escapeHtml(item.qualification)}</td>
+          <td>${escapeHtml(item.subject)}</td>
+          <td class="address-cell" title="${escapeHtml(item.address)}">${escapeHtml(item.address)}</td>
+          <td>${escapeHtml(formatMoney(item.salary))}</td>
+          <td>${escapeHtml(item.doj)}</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="row-edit-btn fac-edit-btn" data-id="${escapeHtml(item.id)}">Edit</button>
+              <button type="button" class="row-delete-btn fac-delete-btn" data-id="${escapeHtml(item.id)}">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `
+      )
+      .join("");
+  }
+
+  async function fetchFaculty() {
+    try {
+      const data = await apiRequest("/api/faculty");
+      facultyCache = Array.isArray(data.faculty) ? data.faculty : [];
+      renderFaculty();
+      if (!editingFacultyId) {
+        facId.value = generateNextFacultyId();
+      }
+    } catch (err) {
+      facultyTableBody.innerHTML = `<tr><td colspan="9" class="empty-row">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function exitFacultyEdit() {
+    editingFacultyId = null;
+    facultyFormHeading.textContent = "Add New Faculty Record";
+    facultySubmitBtn.textContent = "Save Faculty Record";
+    facultyEditBanner.classList.add("hidden");
+    facultyEditIdLabel.textContent = "";
+  }
+
+  function enterFacultyEdit(rec) {
+    editingFacultyId = rec.id;
+    facId.value = rec.id;
+    facName.value = rec.name;
+    facPhone.value = rec.phone;
+    facQualification.value = rec.qualification;
+    facSubject.value = rec.subject;
+    facAddress.value = rec.address;
+    facSalary.value = rec.salary;
+    facDoj.value = rec.doj;
+
+    facultyFormHeading.textContent = `Update Faculty (${rec.id})`;
+    facultySubmitBtn.textContent = "Update Faculty";
+    facultyEditIdLabel.textContent = rec.id;
+    facultyEditBanner.classList.remove("hidden");
+    facultyFormError.classList.add("hidden");
+    facultyForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  facGenerateIdBtn.addEventListener("click", () => {
+    facId.value = generateNextFacultyId();
+  });
+
+  facultyCancelEditBtn.addEventListener("click", () => {
+    facultyForm.reset();
+    exitFacultyEdit();
+    facId.value = generateNextFacultyId();
+  });
+
+  facultyResetBtn.addEventListener("click", () => {
+    setTimeout(() => {
+      exitFacultyEdit();
+      facultyFormError.classList.add("hidden");
+      facId.value = generateNextFacultyId();
+    }, 0);
+  });
+
+  async function deleteFacultyById(rawId) {
+    const id = String(rawId || "").trim();
+    if (!id) {
+      facultyFormError.textContent = "Enter a Faculty ID to delete (e.g. FAC-101).";
+      facultyFormError.classList.remove("hidden");
+      return;
+    }
+    facultyFormError.classList.add("hidden");
+    try {
+      const res = await apiRequest(`/api/faculty/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const deletedId = res.deleted || id;
+      if (editingFacultyId && editingFacultyId.toLowerCase() === deletedId.toLowerCase()) {
+        facultyForm.reset();
+        exitFacultyEdit();
+      }
+      await fetchFaculty();
+      showToast(`Deleted faculty ${deletedId} from MySQL`);
+    } catch (err) {
+      facultyFormError.textContent = err.message;
+      facultyFormError.classList.remove("hidden");
+      showToast(err.message);
+    }
+  }
+
+  facultyDeleteByIdBtn.addEventListener("click", () => deleteFacultyById(facId.value));
+
+  facultyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    facultyFormError.classList.add("hidden");
+
+    const payload = {
+      id: facId.value.trim(),
+      name: facName.value.trim(),
+      phone: facPhone.value.trim(),
+      qualification: facQualification.value.trim(),
+      subject: facSubject.value.trim(),
+      address: facAddress.value.trim(),
+      salary: parseFloat(facSalary.value),
+      doj: facDoj.value
+    };
+
+    if (!payload.id || !payload.name || !payload.phone || !payload.qualification || !payload.subject || !payload.address || !payload.doj || Number.isNaN(payload.salary)) {
+      facultyFormError.textContent = "Please fill in all fields: ID, Name, Phone Number, Qualification, Subject, Address, Salary, and Date of Joining.";
+      facultyFormError.classList.remove("hidden");
+      return;
+    }
+
+    const isUpdate = Boolean(editingFacultyId);
+    const prev = facultySubmitBtn.textContent;
+    facultySubmitBtn.disabled = true;
+    facultySubmitBtn.textContent = isUpdate ? "Updating..." : "Saving...";
+
+    try {
+      const saved = isUpdate
+        ? await apiRequest(`/api/faculty/${encodeURIComponent(editingFacultyId)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await apiRequest("/api/faculty", { method: "POST", body: JSON.stringify(payload) });
+      await fetchFaculty();
+      facultyForm.reset();
+      exitFacultyEdit();
+      facId.value = generateNextFacultyId();
+      showToast(isUpdate ? `Updated faculty ${saved.faculty.name} (${saved.faculty.id})` : `Saved faculty ${saved.faculty.name} (${saved.faculty.id})`);
+    } catch (err) {
+      facultyFormError.textContent = err.message;
+      facultyFormError.classList.remove("hidden");
+    } finally {
+      facultySubmitBtn.disabled = false;
+      facultySubmitBtn.textContent = isUpdate ? "Save Faculty Record" : prev;
+    }
+  });
+
+  facultySearch.addEventListener("input", renderFaculty);
+
+  facultyTableBody.addEventListener("click", async (event) => {
+    const editBtn = event.target.closest(".fac-edit-btn");
+    if (editBtn) {
+      const rec = facultyCache.find((i) => i.id === editBtn.dataset.id);
+      if (rec) enterFacultyEdit(rec);
+      return;
+    }
+    const delBtn = event.target.closest(".fac-delete-btn");
+    if (delBtn) {
+      await deleteFacultyById(delBtn.dataset.id);
+    }
+  });
+
+  exportFacultyCsvBtn.addEventListener("click", () => {
+    if (facultyCache.length === 0) {
+      showToast("No faculty records to export yet.");
+      return;
+    }
+    const headers = ["ID", "Name", "Phone Number", "Qualification", "Subject", "Address", "Salary", "Date of Joining"];
+    const rows = facultyCache.map((i) =>
+      [i.id, i.name, i.phone, i.qualification, i.subject, i.address, i.salary, i.doj]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aim-computers-faculty.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Exported faculty CSV.");
+  });
+
+  exportFacultyExcelBtn.addEventListener("click", () => {
+    if (facultyCache.length === 0) {
+      showToast("No faculty records to export yet.");
+      return;
+    }
+    window.location.href = "/api/faculty/export/excel";
+    showToast("Downloading faculty Excel (.xlsx)...");
+  });
+
+  importFacultyBtn.addEventListener("click", () => {
+    importFacultyInput.value = "";
+    importFacultyInput.click();
+  });
+
+  importFacultyInput.addEventListener("change", async () => {
+    const file = importFacultyInput.files && importFacultyInput.files[0];
+    if (!file) return;
+    const prev = importFacultyBtn.textContent;
+    importFacultyBtn.disabled = true;
+    importFacultyBtn.textContent = "Importing...";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/faculty/import", { method: "POST", credentials: "same-origin", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        facultyFormError.textContent = data.error || "Faculty import failed.";
+        facultyFormError.classList.remove("hidden");
+        showToast(data.error || "Faculty import failed.");
+        return;
+      }
+      facultyFormError.classList.add("hidden");
+      await fetchFaculty();
+      showToast(data.message || "Faculty records imported!");
+    } catch {
+      showToast("Unable to upload faculty file.");
+    } finally {
+      importFacultyBtn.disabled = false;
+      importFacultyBtn.textContent = prev;
+      importFacultyInput.value = "";
+    }
+  });
+
+  fetchFaculty();
+}

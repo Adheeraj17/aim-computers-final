@@ -470,6 +470,22 @@ def ensure_table_initialized() -> tuple[bool, str]:
         )
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS faculty_crud_records (
+              id VARCHAR(40) NOT NULL PRIMARY KEY,
+              name VARCHAR(120) NOT NULL,
+              phone_number VARCHAR(30) NOT NULL,
+              qualification VARCHAR(120) NOT NULL,
+              subject VARCHAR(120) NOT NULL,
+              address TEXT NOT NULL,
+              salary DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+              date_of_joining DATE NOT NULL,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+            """
+        )
+        cursor.execute(
+            """
             SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
             WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'student_crud_records' AND COLUMN_NAME = 'gmail'
             """,
@@ -1694,6 +1710,402 @@ def import_students_file():
             "skipped": skipped,
             "errors": errors[:10],
             "message": f"Import complete: {inserted} added, {updated} updated"
+            + (f", {skipped} skipped" if skipped else "")
+            + ".",
+        }
+    )
+
+
+# --- Protected Faculty CRUD & CSV/Excel API routes ---
+
+
+def _serialize_faculty_row(row: dict[str, Any]) -> dict[str, Any]:
+    doj = row.get("date_of_joining")
+    doj_str = doj.strftime("%Y-%m-%d") if isinstance(doj, (date, datetime)) else str(doj or "")
+    sal = row.get("salary")
+    salary_val = float(sal) if isinstance(sal, Decimal) else float(sal or 0)
+    created = row.get("created_at")
+    updated = row.get("updated_at")
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "phone": row["phone_number"],
+        "qualification": row["qualification"],
+        "subject": row["subject"],
+        "address": row["address"],
+        "salary": salary_val,
+        "doj": doj_str,
+        "created_at": created.strftime("%Y-%m-%d %H:%M:%S") if isinstance(created, datetime) else str(created or ""),
+        "updated_at": updated.strftime("%Y-%m-%d %H:%M:%S") if isinstance(updated, datetime) else str(updated or ""),
+    }
+
+
+def _validate_faculty_payload(payload: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    faculty_id = str(payload.get("id") or "").strip()
+    name = str(payload.get("name") or "").strip()
+    phone = str(payload.get("phone") or "").strip()
+    qualification = str(payload.get("qualification") or "").strip()
+    subject = str(payload.get("subject") or "").strip()
+    address = str(payload.get("address") or "").strip()
+    doj = str(payload.get("doj") or payload.get("date_of_joining") or "").strip()
+
+    try:
+        salary = float(payload.get("salary"))
+    except (TypeError, ValueError):
+        return None, "Salary must be a valid number."
+
+    if not all([faculty_id, name, phone, qualification, subject, address, doj]):
+        return None, "All fields (ID, Name, Phone Number, Qualification, Subject, Address, Date of Joining) are required."
+
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if len(digits) < 10:
+        return None, "Please enter a valid 10-digit mobile number."
+
+    if salary < 0:
+        return None, "Salary cannot be negative."
+
+    return {
+        "id": faculty_id,
+        "name": name,
+        "phone": phone,
+        "qualification": qualification,
+        "subject": subject,
+        "address": address,
+        "salary": round(salary, 2),
+        "doj": doj,
+    }, None
+
+
+@app.route("/api/faculty", methods=["GET"])
+@require_auth
+def list_faculty():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    query = str(request.args.get("q") or "").strip().lower()
+    try:
+        with get_cursor() as (_, cursor):
+            if query:
+                pattern = f"%{query}%"
+                cursor.execute(
+                    "SELECT id, name, phone_number, qualification, subject, address, salary, date_of_joining, created_at, updated_at "
+                    "FROM faculty_crud_records "
+                    "WHERE LOWER(id) LIKE %s OR LOWER(name) LIKE %s OR LOWER(subject) LIKE %s OR LOWER(qualification) LIKE %s "
+                    "ORDER BY created_at DESC",
+                    (pattern, pattern, pattern, pattern),
+                )
+            else:
+                cursor.execute(
+                    "SELECT id, name, phone_number, qualification, subject, address, salary, date_of_joining, created_at, updated_at "
+                    "FROM faculty_crud_records ORDER BY created_at DESC"
+                )
+            rows = cursor.fetchall()
+        return jsonify({"faculty": [_serialize_faculty_row(r) for r in rows]})
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+
+@app.route("/api/faculty", methods=["POST"])
+@require_auth
+def create_faculty():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    payload = request.get_json(silent=True) or {}
+    data, err = _validate_faculty_payload(payload)
+    if err or not data:
+        return jsonify({"error": err}), 400
+
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute("SELECT id FROM faculty_crud_records WHERE id = %s", (data["id"],))
+            if cursor.fetchone():
+                return jsonify({"error": f'Faculty ID "{data["id"]}" already exists.'}), 409
+
+            cursor.execute(
+                """
+                INSERT INTO faculty_crud_records
+                  (id, name, phone_number, qualification, subject, address, salary, date_of_joining)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    data["id"],
+                    data["name"],
+                    data["phone"],
+                    data["qualification"],
+                    data["subject"],
+                    data["address"],
+                    data["salary"],
+                    data["doj"],
+                ),
+            )
+            cursor.execute(
+                "SELECT id, name, phone_number, qualification, subject, address, salary, date_of_joining, created_at, updated_at "
+                "FROM faculty_crud_records WHERE id = %s",
+                (data["id"],),
+            )
+            created = cursor.fetchone()
+        return jsonify({"faculty": _serialize_faculty_row(created)}), 201
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+
+@app.route("/api/faculty/<path:original_id>", methods=["PUT"])
+@require_auth
+def update_faculty(original_id: str):
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    payload = request.get_json(silent=True) or {}
+    data, err = _validate_faculty_payload(payload)
+    if err or not data:
+        return jsonify({"error": err}), 400
+
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute("SELECT id FROM faculty_crud_records WHERE id = %s", (original_id,))
+            if not cursor.fetchone():
+                return jsonify({"error": f'Faculty "{original_id}" not found.'}), 404
+
+            if data["id"].lower() != original_id.lower():
+                cursor.execute("SELECT id FROM faculty_crud_records WHERE id = %s", (data["id"],))
+                if cursor.fetchone():
+                    return jsonify({"error": f'Faculty ID "{data["id"]}" already exists.'}), 409
+
+            cursor.execute(
+                """
+                UPDATE faculty_crud_records
+                SET id = %s, name = %s, phone_number = %s, qualification = %s,
+                    subject = %s, address = %s, salary = %s, date_of_joining = %s
+                WHERE id = %s
+                """,
+                (
+                    data["id"],
+                    data["name"],
+                    data["phone"],
+                    data["qualification"],
+                    data["subject"],
+                    data["address"],
+                    data["salary"],
+                    data["doj"],
+                    original_id,
+                ),
+            )
+            cursor.execute(
+                "SELECT id, name, phone_number, qualification, subject, address, salary, date_of_joining, created_at, updated_at "
+                "FROM faculty_crud_records WHERE id = %s",
+                (data["id"],),
+            )
+            updated = cursor.fetchone()
+        return jsonify({"faculty": _serialize_faculty_row(updated)})
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+
+@app.route("/api/faculty/<path:faculty_id>", methods=["DELETE"])
+@require_auth
+def delete_faculty(faculty_id: str):
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    clean_id = faculty_id.strip()
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute(
+                "SELECT id FROM faculty_crud_records WHERE LOWER(id) = LOWER(%s)",
+                (clean_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return jsonify({"error": f'Faculty ID "{clean_id}" not found.'}), 404
+            matched_id = row["id"]
+            cursor.execute("DELETE FROM faculty_crud_records WHERE id = %s", (matched_id,))
+        return jsonify({"deleted": matched_id})
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+
+@app.route("/api/faculty/export/excel", methods=["GET"])
+@require_auth
+def export_faculty_excel():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute(
+                "SELECT id, name, phone_number, qualification, subject, address, salary, date_of_joining "
+                "FROM faculty_crud_records ORDER BY created_at DESC"
+            )
+            rows = cursor.fetchall()
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "AIM COMPUTERS Faculty"
+    headers = ["ID", "Name", "Phone Number", "Qualification", "Subject", "Address", "Salary", "Date of Joining"]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="0B1F44", end_color="0B1F44", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True)
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+
+    for r in rows:
+        item = _serialize_faculty_row(r)
+        ws.append([
+            item["id"],
+            item["name"],
+            item["phone"],
+            item["qualification"],
+            item["subject"],
+            item["address"],
+            item["salary"],
+            item["doj"],
+        ])
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 12), 42)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name="aim-computers-faculty.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@app.route("/api/faculty/import", methods=["POST"])
+@require_auth
+def import_faculty_file():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "Please choose a CSV (.csv) or Excel (.xlsx) file to import."}), 400
+
+    filename = uploaded.filename.lower()
+    raw_bytes = uploaded.read()
+    if not raw_bytes:
+        return jsonify({"error": "The uploaded file is empty."}), 400
+
+    raw_rows: list[list[Any]] = []
+    try:
+        if filename.endswith(".csv"):
+            text = raw_bytes.decode("utf-8-sig", errors="replace")
+            raw_rows = list(csv.reader(io.StringIO(text)))
+        elif filename.endswith((".xlsx", ".xlsm")):
+            wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)
+            ws = wb.active
+            raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        else:
+            return jsonify({"error": "Unsupported file type. Please upload a .csv or .xlsx Excel file."}), 400
+    except Exception as exc:
+        return jsonify({"error": f"Could not read file: {exc}"}), 400
+
+    if len(raw_rows) < 2:
+        return jsonify({"error": "File must contain a header row and at least one faculty row."}), 400
+
+    aliases = {
+        "id": {"id", "facultyid", "faculty_id", "empid", "staffid"},
+        "name": {"name", "facultyname", "faculty_name", "fullname", "staffname"},
+        "phone": {"phone", "phonenumber", "phone_number", "mobile", "contact"},
+        "qualification": {"qualification", "degree", "education"},
+        "subject": {"subject", "subjects", "course", "specialization"},
+        "address": {"address", "addr", "location", "city"},
+        "salary": {"salary", "pay", "monthlysalary"},
+        "doj": {"doj", "dateofjoining", "date_of_joining", "joiningdate", "joineddate"},
+    }
+    col_map: dict[str, int] = {}
+    for idx, raw_h in enumerate(raw_rows[0]):
+        key = re.sub(r"[^a-z0-9]", "", str(raw_h or "").strip().lower())
+        for field, names in aliases.items():
+            if key in names and field not in col_map:
+                col_map[field] = idx
+
+    if "name" not in col_map:
+        return jsonify({"error": "Could not find a 'Name' column in the header row."}), 400
+
+    inserted = 0
+    updated = 0
+    skipped = 0
+
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute("SELECT id FROM faculty_crud_records")
+            existing_ids = {r["id"] for r in cursor.fetchall()}
+            max_num = 100
+            for eid in existing_ids:
+                m = re.search(r"(\d+)$", str(eid))
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+
+            def _cell(row: list[Any], field: str) -> Any:
+                idx = col_map.get(field)
+                if idx is None or idx >= len(row):
+                    return ""
+                return row[idx] if row[idx] is not None else ""
+
+            for row in raw_rows[1:]:
+                if not any(str(v or "").strip() for v in row):
+                    continue
+                name = str(_cell(row, "name")).strip()
+                if not name:
+                    skipped += 1
+                    continue
+                faculty_id = str(_cell(row, "id")).strip()
+                if not faculty_id:
+                    max_num += 1
+                    faculty_id = f"FAC-{max_num}"
+                raw_phone = _cell(row, "phone")
+                phone = str(int(raw_phone)) if isinstance(raw_phone, float) and raw_phone.is_integer() else str(raw_phone).strip()
+                phone = phone or "0000000000"
+                qualification = str(_cell(row, "qualification")).strip() or "-"
+                subject = str(_cell(row, "subject")).strip() or "-"
+                address = str(_cell(row, "address")).strip() or "-"
+                salary = _clean_money(_cell(row, "salary"))
+                doj = _clean_dob(_cell(row, "doj"))
+
+                is_existing = faculty_id in existing_ids
+                cursor.execute(
+                    """
+                    INSERT INTO faculty_crud_records
+                      (id, name, phone_number, qualification, subject, address, salary, date_of_joining)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                      name = VALUES(name),
+                      phone_number = VALUES(phone_number),
+                      qualification = VALUES(qualification),
+                      subject = VALUES(subject),
+                      address = VALUES(address),
+                      salary = VALUES(salary),
+                      date_of_joining = VALUES(date_of_joining)
+                    """,
+                    (faculty_id, name, phone, qualification, subject, address, salary, doj),
+                )
+                if is_existing:
+                    updated += 1
+                else:
+                    inserted += 1
+                    existing_ids.add(faculty_id)
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error during faculty import: {exc}"}), 500
+
+    return jsonify(
+        {
+            "ok": True,
+            "inserted": inserted,
+            "updated": updated,
+            "skipped": skipped,
+            "message": f"Faculty import complete: {inserted} added, {updated} updated"
             + (f", {skipped} skipped" if skipped else "")
             + ".",
         }
