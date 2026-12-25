@@ -479,6 +479,26 @@
         </div>
 
         <div class="app-form-card">
+          <div class="lookup-bar" role="search" aria-label="Retrieve, update, or delete faculty by ID or Name">
+            <div class="lookup-text">
+              <strong>Retrieve Faculty by ID or Name (Fetch, Update, or Delete)</strong>
+              <span>Enter a Faculty ID (e.g. <strong>FAC-101</strong>) or Name and click <strong>Find &amp; Load</strong> to fetch their MySQL data into the form — then update any field or delete by ID.</span>
+            </div>
+            <div class="lookup-controls">
+              <input
+                type="text"
+                id="facultyLookupQuery"
+                list="facultyLookupList"
+                placeholder="Type Faculty ID (e.g. FAC-101) or Name..."
+                aria-label="Enter Faculty ID or Name"
+              />
+              <datalist id="facultyLookupList"></datalist>
+              <button type="button" id="facultyLookupLoadBtn" class="btn btn-primary btn-sm">Find &amp; Load</button>
+              <button type="button" id="facultyLookupDeleteBtn" class="btn btn-outline btn-sm btn-danger-outline">Delete by ID</button>
+            </div>
+            <div id="facultyLookupMatches" class="lookup-matches hidden" aria-live="polite"></div>
+          </div>
+
           <div id="facultyEditBanner" class="edit-banner hidden">
             <span>Editing faculty <strong id="facultyEditIdLabel"></strong> — make your changes and click <strong>Update Faculty</strong>.</span>
             <button type="button" id="facultyCancelEditBtn" class="btn btn-outline btn-sm">Cancel Edit</button>
@@ -771,6 +791,6 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/static/portal/app.js?v=4"></script>
+  <script src="/static/portal/app.js?v=5"></script>
 </body>
 </html>

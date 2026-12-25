@@ -861,6 +861,12 @@ if (facultyForm) {
   const facGenerateIdBtn = document.getElementById("facGenerateIdBtn");
   const facultyFormError = document.getElementById("facultyFormError");
 
+  const facultyLookupQuery = document.getElementById("facultyLookupQuery");
+  const facultyLookupList = document.getElementById("facultyLookupList");
+  const facultyLookupLoadBtn = document.getElementById("facultyLookupLoadBtn");
+  const facultyLookupDeleteBtn = document.getElementById("facultyLookupDeleteBtn");
+  const facultyLookupMatches = document.getElementById("facultyLookupMatches");
+
   const facId = document.getElementById("facId");
   const facName = document.getElementById("facName");
   const facPhone = document.getElementById("facPhone");
@@ -948,10 +954,63 @@ if (facultyForm) {
       .join("");
   }
 
+  function refreshFacultyLookupSuggestions() {
+    if (!facultyLookupList) return;
+    const opts = [];
+    for (const item of facultyCache) {
+      opts.push(`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} (${escapeHtml(item.subject)})</option>`);
+      opts.push(`<option value="${escapeHtml(item.name)}">${escapeHtml(item.id)} • ${escapeHtml(item.subject)}</option>`);
+    }
+    facultyLookupList.innerHTML = opts.join("");
+  }
+
+  async function findAndLoadFaculty() {
+    const raw = (facultyLookupQuery.value || "").trim();
+    if (!raw) {
+      showToast("Enter a Faculty ID or Name to fetch.");
+      facultyLookupQuery.focus();
+      return;
+    }
+    try {
+      const data = await apiRequest(`/api/faculty?q=${encodeURIComponent(raw)}`);
+      const matches = Array.isArray(data.faculty) ? data.faculty : [];
+      if (matches.length === 0) {
+        facultyLookupMatches.classList.add("hidden");
+        facultyLookupMatches.innerHTML = "";
+        showToast(`No faculty found matching "${raw}".`);
+        return;
+      }
+      const lower = raw.toLowerCase();
+      const exactId = matches.find((m) => m.id.toLowerCase() === lower);
+      if (exactId) {
+        enterFacultyEdit(exactId);
+        showToast(`Fetched ${exactId.id} (${exactId.name}) — ready to update or delete.`);
+        return;
+      }
+      if (matches.length === 1) {
+        enterFacultyEdit(matches[0]);
+        showToast(`Fetched ${matches[0].id} (${matches[0].name}) — ready to update or delete.`);
+        return;
+      }
+      facultyLookupMatches.innerHTML =
+        `<span style="font-size:0.82rem;font-weight:700;color:var(--navy);">Multiple matches — select one to load:</span>` +
+        matches
+          .map(
+            (m) =>
+              `<button type="button" class="lookup-match-btn fac-lookup-match-btn" data-id="${escapeHtml(m.id)}">${escapeHtml(m.id)} — ${escapeHtml(m.name)} (${escapeHtml(m.subject)})</button>`
+          )
+          .join("");
+      facultyLookupMatches.classList.remove("hidden");
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
   async function fetchFaculty() {
     try {
       const data = await apiRequest("/api/faculty");
       facultyCache = Array.isArray(data.faculty) ? data.faculty : [];
+      refreshFacultyLookupSuggestions();
       renderFaculty();
       if (!editingFacultyId) {
         facId.value = generateNextFacultyId();
@@ -1031,6 +1090,41 @@ if (facultyForm) {
   }
 
   facultyDeleteByIdBtn.addEventListener("click", () => deleteFacultyById(facId.value));
+
+  if (facultyLookupLoadBtn) {
+    facultyLookupLoadBtn.addEventListener("click", findAndLoadFaculty);
+  }
+  if (facultyLookupDeleteBtn) {
+    facultyLookupDeleteBtn.addEventListener("click", async () => {
+      await deleteFacultyById(facultyLookupQuery.value);
+      facultyLookupQuery.value = "";
+      if (facultyLookupMatches) {
+        facultyLookupMatches.classList.add("hidden");
+        facultyLookupMatches.innerHTML = "";
+      }
+    });
+  }
+  if (facultyLookupQuery) {
+    facultyLookupQuery.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        findAndLoadFaculty();
+      }
+    });
+  }
+  if (facultyLookupMatches) {
+    facultyLookupMatches.addEventListener("click", (event) => {
+      const btn = event.target.closest(".fac-lookup-match-btn");
+      if (!btn) return;
+      const rec = facultyCache.find((i) => i.id === btn.dataset.id);
+      if (rec) {
+        enterFacultyEdit(rec);
+        facultyLookupMatches.classList.add("hidden");
+        facultyLookupMatches.innerHTML = "";
+        showToast(`Fetched ${rec.id} (${rec.name}) — ready to update.`);
+      }
+    });
+  }
 
   facultyForm.addEventListener("submit", async (event) => {
     event.preventDefault();
