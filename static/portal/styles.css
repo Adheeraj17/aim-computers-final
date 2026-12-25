@@ -2405,3 +2405,46 @@ textarea {
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+
+/* Phone Screen & Native Android APK Refinements */
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+  }
+
+  .crud-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lookup-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .records-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-form-actions {
+    flex-direction: column;
+  }
+
+  .app-form-actions .btn {
+    width: 100%;
+  }
+}

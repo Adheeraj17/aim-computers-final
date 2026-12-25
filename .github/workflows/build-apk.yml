@@ -61,6 +61,9 @@ jobs:
             AIM-Computers-aligned.apk
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
             --ks release.keystore \
             --ks-key-alias aimcomputers \
             --ks-pass pass:aimcomputers123 \
@@ -80,8 +83,8 @@ jobs:
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: AIM COMPUTERS Android App (v1.0.0)
-          body: "Official Android APK for AIM COMPUTERS (https://aim-computers-portal.onrender.com/). Tap AIM-Computers.apk below to download and install."
+          tag_name: v1.1.0
+          name: AIM COMPUTERS Android App (v1.1.0)
+          body: "Official Android APK (v1.1.0, Android 5.0–15+ compatible) for AIM COMPUTERS (https://aim-computers-portal.onrender.com/). Tap AIM-Computers.apk below to download and install."
           files: AIM-Computers.apk
           make_latest: true

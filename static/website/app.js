@@ -730,6 +730,14 @@ if (loginModal) {
 document.getElementById("currentYear").textContent = new Date().getFullYear();
 renderCourses();
 
+// Detect native Android APK WebView and hide redundant download/install buttons
+const isNativeApk = /AIMComputersApp/i.test(navigator.userAgent);
+if (isNativeApk) {
+  document.body.classList.add("in-mobile-app");
+  const downloadApkBtn = document.getElementById("downloadApkBtn");
+  if (downloadApkBtn) downloadApkBtn.classList.add("hidden");
+}
+
 // Mobile bottom-nav login button
 const mobileLoginBtn = document.getElementById("mobileLoginBtn");
 if (mobileLoginBtn && loginModal) {

@@ -1713,3 +1713,51 @@ textarea {
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+
+/* Phone Screen & Native Android APK Refinements */
+body.in-mobile-app .top-ribbon {
+  display: none;
+}
+
+body.in-mobile-app #downloadApkBtn,
+body.in-mobile-app #installAppBtn {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  .header-actions {
+    gap: 0.4rem;
+  }
+
+  .header-actions .btn-primary,
+  .header-actions #downloadApkBtn {
+    display: none;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .modal-backdrop {
+    padding: 0.75rem;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .modal-card,
+  .auth-modal-card {
+    max-height: 88vh;
+    overflow-y: auto;
+    margin: auto 0;
+    padding: 1.25rem;
+  }
+}
