@@ -1,6 +1,7 @@
 package com.aimcomputers.portal;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -13,26 +14,20 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
-
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends Activity {
 
     private static final String APP_URL = "https://aim-computers-portal.onrender.com/";
     private static final String APP_HOST = "aim-computers-portal.onrender.com";
 
     private WebView webView;
-    private SwipeRefreshLayout swipeRefresh;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        swipeRefresh = new SwipeRefreshLayout(this);
         webView = new WebView(this);
-        swipeRefresh.addView(webView);
-        setContentView(swipeRefresh);
+        setContentView(webView);
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -56,12 +51,10 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
                 String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
 
-                // Keep main Render app links inside the WebView
                 if (("https".equals(scheme) || "http".equals(scheme)) && APP_HOST.equals(host)) {
                     return false;
                 }
 
-                // Open phone, SMS, Gmail, WhatsApp, Google Maps in native Android apps
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                     startActivity(intent);
@@ -73,14 +66,9 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                swipeRefresh.setRefreshing(false);
                 CookieManager.getInstance().flush();
             }
         });
-
-        swipeRefresh.setColorSchemeColors(0xFF1D4ED8, 0xFF0B1F44);
-        swipeRefresh.setOnRefreshListener(() -> webView.reload());
-        swipeRefresh.setOnChildScrollUpCallback((parent, child) -> webView.canScrollVertically(-1));
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);

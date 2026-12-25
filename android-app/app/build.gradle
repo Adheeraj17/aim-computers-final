@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.aimcomputers.portal'
-    compileSdk 35
+    compileSdk 34
 
     defaultConfig {
         applicationId "com.aimcomputers.portal"
@@ -24,9 +24,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
 }
