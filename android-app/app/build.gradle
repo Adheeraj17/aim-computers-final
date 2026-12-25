@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.aimcomputers.portal'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.aimcomputers.portal"

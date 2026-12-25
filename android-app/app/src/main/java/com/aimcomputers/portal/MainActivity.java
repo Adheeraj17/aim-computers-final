@@ -80,7 +80,7 @@ public class MainActivity extends AppCompatActivity {
 
         swipeRefresh.setColorSchemeColors(0xFF1D4ED8, 0xFF0B1F44);
         swipeRefresh.setOnRefreshListener(() -> webView.reload());
-        swipeRefresh.setOnChildScrollUpCallback((parent, child) -> webView.getScrollY() > 0);
+        swipeRefresh.setOnChildScrollUpCallback((parent, child) -> webView.canScrollVertically(-1));
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
