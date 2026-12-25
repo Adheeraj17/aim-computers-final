@@ -729,3 +729,67 @@ if (loginModal) {
 // Footer year & initial render
 document.getElementById("currentYear").textContent = new Date().getFullYear();
 renderCourses();
+
+// Mobile bottom-nav login button
+const mobileLoginBtn = document.getElementById("mobileLoginBtn");
+if (mobileLoginBtn && loginModal) {
+  mobileLoginBtn.addEventListener("click", () => openLoginModal());
+}
+
+// PWA Service Worker registration & 1-tap Install App prompt
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+let deferredInstallPrompt = null;
+const installAppBtn = document.getElementById("installAppBtn");
+const iosInstallBanner = document.getElementById("iosInstallBanner");
+const iosInstallClose = document.getElementById("iosInstallClose");
+
+const isStandalone =
+  window.matchMedia("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installAppBtn && !isStandalone) {
+    installAppBtn.classList.remove("hidden");
+  }
+});
+
+if (installAppBtn) {
+  installAppBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (outcome === "accepted") {
+      installAppBtn.classList.add("hidden");
+      showToast("AIM COMPUTERS App installed!");
+    }
+  });
+}
+
+window.addEventListener("appinstalled", () => {
+  if (installAppBtn) installAppBtn.classList.add("hidden");
+  if (iosInstallBanner) iosInstallBanner.classList.add("hidden");
+});
+
+const isIosSafari =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) &&
+  !window.MSStream &&
+  /Safari/.test(navigator.userAgent) &&
+  !/CriOS|FxiOS/.test(navigator.userAgent);
+
+if (isIosSafari && !isStandalone && iosInstallBanner && !sessionStorage.getItem("iosInstallDismissed")) {
+  iosInstallBanner.classList.remove("hidden");
+}
+if (iosInstallClose && iosInstallBanner) {
+  iosInstallClose.addEventListener("click", () => {
+    iosInstallBanner.classList.add("hidden");
+    sessionStorage.setItem("iosInstallDismissed", "1");
+  });
+}

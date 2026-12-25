@@ -760,6 +760,17 @@ if (signOutBtn) {
   });
 }
 
+const mobileSignOutBtn = document.getElementById("mobileSignOutBtn");
+if (mobileSignOutBtn && signOutBtn) {
+  mobileSignOutBtn.addEventListener("click", () => signOutBtn.click());
+}
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 window.addEventListener("pageshow", async (event) => {
   if (event.persisted) {
     try {

@@ -769,6 +769,21 @@ def serve_asset(filename: str):
     return _safe_send(BASE_DIR / "assets", filename)
 
 
+@app.route("/manifest.json")
+def serve_manifest():
+    response = make_response(send_from_directory(BASE_DIR, "manifest.json", mimetype="application/manifest+json"))
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+@app.route("/sw.js")
+def serve_service_worker():
+    response = make_response(send_from_directory(BASE_DIR, "sw.js", mimetype="application/javascript"))
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
 # --- Public Website & Protected Portal Page Routes ---
 
 

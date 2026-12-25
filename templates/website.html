@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>AIM COMPUTERS | Computer Training &amp; Programming Institute</title>
+  <meta name="theme-color" content="#0b1f44" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AIM COMPUTERS" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png" />
   <meta
     name="description"
     content="AIM COMPUTERS offers practical training in MS-Office, Photoshop, Tally, DTP, Web Designing, DCA/PGDCA, C, C++, JAVA, Python, Data Structures, and ORACLE (DBMS). Contact: 9849896951 | amktnk@gmail.com."
@@ -14,7 +21,7 @@
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/static/website/styles.css?v=2" />
+  <link rel="stylesheet" href="/static/website/styles.css?v=3" />
 </head>
 <body>
   <!-- Top Contact Ribbon -->
@@ -65,6 +72,14 @@
       </nav>
 
       <div class="header-actions">
+        <button type="button" class="btn btn-accent btn-sm btn-install-app hidden" id="installAppBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Install App
+        </button>
         <a href="tel:9849896951" class="btn btn-outline btn-sm">Call 9849896951</a>
         <a href="#contact" class="btn btn-primary btn-sm">Enroll Now</a>
         <button type="button" class="btn btn-outline btn-sm btn-signin" id="loginBtn" aria-haspopup="dialog" aria-controls="loginModal">
@@ -707,9 +722,42 @@
     </div>
   </div>
 
+  <!-- iOS Safari Install Banner -->
+  <div class="ios-install-banner hidden" id="iosInstallBanner" role="region" aria-label="Install AIM COMPUTERS App">
+    <div class="ios-install-text">
+      <strong>Install AIM COMPUTERS App</strong>
+      <span>Tap <strong>Share</strong> then <strong>Add to Home Screen</strong></span>
+    </div>
+    <button type="button" class="ios-install-close" id="iosInstallClose" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <!-- Mobile App Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile app navigation">
+    <a href="#top" class="mobile-nav-item active">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Home</span>
+    </a>
+    <a href="#courses" class="mobile-nav-item">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+      <span>Courses</span>
+    </a>
+    <a href="tel:9849896951" class="mobile-nav-item">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      <span>Call</span>
+    </a>
+    <a href="#location-map" class="mobile-nav-item">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+      <span>Map</span>
+    </a>
+    <button type="button" class="mobile-nav-item mobile-nav-login" id="mobileLoginBtn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>Login</span>
+    </button>
+  </nav>
+
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/static/website/app.js?v=4"></script>
+  <script src="/static/website/app.js?v=5"></script>
 </body>
 </html>
