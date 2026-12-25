@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
+import io
 import json
 import os
+import re
 import secrets
 import smtplib
 import ssl
@@ -43,10 +46,13 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     send_from_directory,
     url_for,
 )
 from flask_cors import CORS
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1449,6 +1455,249 @@ def clear_students():
         return jsonify({"cleared": True})
     except MySQLdb.Error as exc:
         return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+
+def _clean_money(val: Any) -> float:
+    if val is None or val == "":
+        return 0.0
+    if isinstance(val, (int, float, Decimal)):
+        return max(0.0, round(float(val), 2))
+    cleaned = re.sub(r"[^0-9.\-]", "", str(val))
+    try:
+        return max(0.0, round(float(cleaned), 2))
+    except ValueError:
+        return 0.0
+
+
+def _clean_dob(val: Any) -> str:
+    if isinstance(val, datetime):
+        return val.strftime("%Y-%m-%d")
+    if isinstance(val, date):
+        return val.strftime("%Y-%m-%d")
+    raw = str(val or "").strip()
+    if not raw:
+        return "2000-01-01"
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(raw[:10], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return "2000-01-01"
+
+
+def _map_import_headers(headers: list[Any]) -> dict[str, int]:
+    aliases = {
+        "id": {"id", "studentid", "student_id", "rollno", "rollnumber", "regno"},
+        "name": {"name", "studentname", "student_name", "fullname", "full_name"},
+        "address": {"address", "addr", "location", "city"},
+        "phone": {"phone", "phonenumber", "phone_number", "mobile", "mobilenumber", "contact", "contactnumber"},
+        "gmail": {"gmail", "email", "emailaddress", "email_address", "mail"},
+        "dob": {"dob", "dateofbirth", "date_of_birth", "birthdate", "birth_date"},
+        "course": {"course", "coursename", "course_name", "program"},
+        "fees": {"fees", "fee", "totalfees", "total_fees", "coursefee"},
+        "paid": {"paid", "paidamount", "paid_amount", "amountpaid", "feepaid"},
+        "due": {"due", "dueamount", "due_amount", "balance", "pending"},
+    }
+    col_map: dict[str, int] = {}
+    for idx, raw_h in enumerate(headers):
+        key = re.sub(r"[^a-z0-9]", "", str(raw_h or "").strip().lower())
+        for field, names in aliases.items():
+            if key in names and field not in col_map:
+                col_map[field] = idx
+    return col_map
+
+
+@app.route("/api/students/export/excel", methods=["GET"])
+@require_auth
+def export_students_excel():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute(
+                "SELECT id, name, address, phone_number, gmail, date_of_birth, course, fees, paid, due "
+                "FROM student_crud_records ORDER BY created_at DESC"
+            )
+            rows = cursor.fetchall()
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error: {exc}"}), 500
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "AIM COMPUTERS Students"
+    headers = ["ID", "Name", "Address", "Phone Number", "Gmail", "Date of Birth", "Course", "Fees", "Paid", "Due"]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="0B1F44", end_color="0B1F44", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True)
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+
+    for r in rows:
+        item = _serialize_row(r)
+        ws.append([
+            item["id"],
+            item["name"],
+            item["address"],
+            item["phone"],
+            item["gmail"],
+            item["dob"],
+            item["course"],
+            item["fees"],
+            item["paid"],
+            item["due"],
+        ])
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 12), 42)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name="aim-computers-students.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@app.route("/api/students/import", methods=["POST"])
+@require_auth
+def import_students_file():
+    ok, msg = ensure_table_initialized()
+    if not ok:
+        return jsonify({"error": msg}), 503
+
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "Please choose a CSV (.csv) or Excel (.xlsx) file to import."}), 400
+
+    filename = uploaded.filename.lower()
+    raw_bytes = uploaded.read()
+    if not raw_bytes:
+        return jsonify({"error": "The uploaded file is empty."}), 400
+
+    raw_rows: list[list[Any]] = []
+    try:
+        if filename.endswith(".csv"):
+            text = raw_bytes.decode("utf-8-sig", errors="replace")
+            raw_rows = list(csv.reader(io.StringIO(text)))
+        elif filename.endswith((".xlsx", ".xlsm")):
+            wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)
+            ws = wb.active
+            raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        else:
+            return jsonify({"error": "Unsupported file type. Please upload a .csv or .xlsx Excel file."}), 400
+    except Exception as exc:
+        return jsonify({"error": f"Could not read file: {exc}"}), 400
+
+    if len(raw_rows) < 2:
+        return jsonify({"error": "File must contain a header row and at least one student row."}), 400
+
+    col_map = _map_import_headers(raw_rows[0])
+    if "name" not in col_map:
+        return (
+            jsonify(
+                {
+                    "error": "Could not find a 'Name' column in the header row. "
+                    "Expected columns: ID, Name, Address, Phone Number, Gmail, Date of Birth, Course, Fees, Paid, Due."
+                }
+            ),
+            400,
+        )
+
+    inserted = 0
+    updated = 0
+    skipped = 0
+    errors: list[str] = []
+
+    try:
+        with get_cursor() as (_, cursor):
+            cursor.execute("SELECT id FROM student_crud_records")
+            existing_ids = {r["id"] for r in cursor.fetchall()}
+            max_num = 100
+            for eid in existing_ids:
+                m = re.search(r"(\d+)$", str(eid))
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+
+            def _cell(row: list[Any], field: str) -> Any:
+                idx = col_map.get(field)
+                if idx is None or idx >= len(row):
+                    return ""
+                return row[idx] if row[idx] is not None else ""
+
+            for row_num, row in enumerate(raw_rows[1:], start=2):
+                if not any(str(v or "").strip() for v in row):
+                    continue
+
+                name = str(_cell(row, "name")).strip()
+                if not name:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: skipped (missing Name)")
+                    continue
+
+                student_id = str(_cell(row, "id")).strip()
+                if not student_id:
+                    max_num += 1
+                    student_id = f"AIM-{max_num}"
+
+                address = str(_cell(row, "address")).strip() or "-"
+                phone = str(_cell(row, "phone")).strip()
+                if isinstance(_cell(row, "phone"), float) and _cell(row, "phone").is_integer():
+                    phone = str(int(_cell(row, "phone")))
+                phone = phone or "0000000000"
+                gmail = str(_cell(row, "gmail")).strip()
+                dob = _clean_dob(_cell(row, "dob"))
+                course = str(_cell(row, "course")).strip() or "MS - Office"
+                fees = _clean_money(_cell(row, "fees"))
+                paid = _clean_money(_cell(row, "paid"))
+                raw_due = _cell(row, "due")
+                due = max(0.0, round(fees - paid, 2)) if str(raw_due).strip() == "" else _clean_money(raw_due)
+
+                is_existing = student_id in existing_ids
+                cursor.execute(
+                    """
+                    INSERT INTO student_crud_records
+                      (id, name, address, phone_number, gmail, date_of_birth, course, fees, paid, due)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                      name = VALUES(name),
+                      address = VALUES(address),
+                      phone_number = VALUES(phone_number),
+                      gmail = VALUES(gmail),
+                      date_of_birth = VALUES(date_of_birth),
+                      course = VALUES(course),
+                      fees = VALUES(fees),
+                      paid = VALUES(paid),
+                      due = VALUES(due)
+                    """,
+                    (student_id, name, address, phone, gmail, dob, course, fees, paid, due),
+                )
+                if is_existing:
+                    updated += 1
+                else:
+                    inserted += 1
+                    existing_ids.add(student_id)
+    except MySQLdb.Error as exc:
+        return jsonify({"error": f"MySQL error during import: {exc}"}), 500
+
+    return jsonify(
+        {
+            "ok": True,
+            "inserted": inserted,
+            "updated": updated,
+            "skipped": skipped,
+            "errors": errors[:10],
+            "message": f"Import complete: {inserted} added, {updated} updated"
+            + (f", {skipped} skipped" if skipped else "")
+            + ".",
+        }
+    )
 
 
 if __name__ == "__main__":

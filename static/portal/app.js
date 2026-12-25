@@ -49,6 +49,9 @@ const dueFilter = document.getElementById("dueFilter");
 const recordsSearch = document.getElementById("recordsSearch");
 const recordsTableBody = document.getElementById("recordsTableBody");
 const exportCsvBtn = document.getElementById("exportCsvBtn");
+const exportExcelBtn = document.getElementById("exportExcelBtn");
+const importFileBtn = document.getElementById("importFileBtn");
+const importFileInput = document.getElementById("importFileInput");
 
 const menuToggle = document.getElementById("menuToggle");
 const navMenu = document.getElementById("navMenu");
@@ -724,6 +727,63 @@ exportCsvBtn.addEventListener("click", () => {
   URL.revokeObjectURL(url);
   showToast("Exported student records CSV.");
 });
+
+if (exportExcelBtn) {
+  exportExcelBtn.addEventListener("click", () => {
+    if (recordsCache.length === 0) {
+      showToast("No records to export yet.");
+      return;
+    }
+    window.location.href = "/api/students/export/excel";
+    showToast("Downloading student records Excel (.xlsx)...");
+  });
+}
+
+if (importFileBtn && importFileInput) {
+  importFileBtn.addEventListener("click", () => {
+    importFileInput.value = "";
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener("change", async () => {
+    const file = importFileInput.files && importFileInput.files[0];
+    if (!file) return;
+
+    const prevLabel = importFileBtn.textContent;
+    importFileBtn.disabled = true;
+    importFileBtn.textContent = "Importing...";
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch("/api/students/import", {
+        method: "POST",
+        credentials: "same-origin",
+        body: formData
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 && data.auth_required) {
+        window.location.replace("/?login=1&error=" + encodeURIComponent("Your session has expired. Please log in again."));
+        return;
+      }
+      if (!response.ok || !data.ok) {
+        showToast(data.error || "Import failed. Check your CSV/Excel columns.");
+        formError.textContent = data.error || "Import failed. Check your CSV/Excel columns.";
+        formError.classList.remove("hidden");
+        return;
+      }
+      formError.classList.add("hidden");
+      await fetchHealthAndStudents();
+      showToast(data.message || "Imported student records into MySQL!");
+    } catch {
+      showToast("Unable to upload file for import.");
+    } finally {
+      importFileBtn.disabled = false;
+      importFileBtn.textContent = prevLabel;
+      importFileInput.value = "";
+    }
+  });
+}
 
 document.querySelectorAll(".copy-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {

@@ -421,6 +421,9 @@
                 aria-label="Search student records"
               />
               <button type="button" id="exportCsvBtn" class="btn btn-outline btn-sm">Export CSV</button>
+              <button type="button" id="exportExcelBtn" class="btn btn-outline btn-sm">Export Excel</button>
+              <button type="button" id="importFileBtn" class="btn btn-primary btn-sm">Import CSV / Excel</button>
+              <input type="file" id="importFileInput" accept=".csv,.xlsx,.xlsm" class="hidden" aria-label="Import CSV or Excel file" />
             </div>
           </div>
 
@@ -637,6 +640,6 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/static/portal/app.js?v=2"></script>
+  <script src="/static/portal/app.js?v=3"></script>
 </body>
 </html>
